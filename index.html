@@ -238,7 +238,7 @@
     </div>
 </div>
 
-<div id="view-label" onclick="switchView()">↻ 三人称視点</div>
+<div id="view-label" onclick="if(!window.__viewTapMoved)switchView()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchView();}">↻ 三人称視点</div>
 <script>
     // 視点ボタンの現在表示を本体で同期する（lang-button.js の後付け書き換えに頼らない）
     window.syncViewBtn = function () {
@@ -250,6 +250,17 @@
         var name = text === '三人称視点' ? '全体三人称' : text.replace(/\s*の視点$/, ' 一人称');
         btn.textContent = '🔄 視点を切り替える（現在：' + name + '）';
     };
+    // 右下ラベルのキーボード操作とドラッグ誤タップ防止（lang-button.js 相当を本体で）
+    (function () {
+        var vl = document.getElementById('view-label');
+        if (!vl) return;
+        vl.setAttribute('role', 'button');
+        vl.setAttribute('tabindex', '0');
+        var sx = 0, sy = 0, st = 0;
+        vl.addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; st = Date.now(); window.__viewTapMoved = false; e.stopPropagation(); });
+        vl.addEventListener('pointerup', function (e) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 10 || Date.now() - st >= 600) window.__viewTapMoved = true; e.stopPropagation(); });
+        ['mousedown', 'touchstart', 'touchmove'].forEach(function (t) { vl.addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true }); });
+    })();
 </script>
 <div class="crosshair" id="crosshair" style="display:none;"></div>
 <div id="canvas-container"></div>
