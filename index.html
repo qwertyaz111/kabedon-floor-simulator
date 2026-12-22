@@ -370,13 +370,68 @@
         group.arms = [];
         [-1, 1].forEach(side => {
             const anchor = new THREE.Group();
-            anchor.position.set(side * (torsoW * 0.6), legH + torsoH - (torsoW*0.15), 0);
+            const shoulderY = legH + torsoH - (torsoW*0.15);
+            anchor.position.set(side * (torsoW * 0.6), shoulderY, 0);
             const armLen = h * 0.38;
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(torsoW*0.3, armLen, torsoW*0.3), bodyMat);
-            mesh.position.y = -armLen * 0.5; anchor.add(mesh); group.add(anchor); group.arms.push(anchor);
-            
-            if(role === 'A') {
-                anchor.rotation.z = side * (10 * Math.PI / 180);
+            if (role === 'A') {
+                // Aの腕は跨りシミュレーター式に肘で曲げる：肘を外へ張り、手は頭の横の床（ベッド）へ。
+                // 腕の全長・太さは変えず、上腕と前腕に2分割してIKで当てる
+                const armThick = torsoW * 0.3;
+                const half = armLen * 0.5;
+                const rootEmbed = armThick * 0.3; // 肩の付け根が胴体から離れないよう少し食い込ませる
+                const upper = new THREE.Mesh(new THREE.BoxGeometry(armThick, half + rootEmbed, armThick), bodyMat);
+                upper.position.y = -half * 0.5 + rootEmbed * 0.5;
+                anchor.add(upper);
+                const elbow = new THREE.Group();
+                elbow.position.y = -half;
+                const fore = new THREE.Mesh(new THREE.BoxGeometry(armThick, half, armThick), bodyMat);
+                fore.position.y = -half * 0.5;
+                elbow.add(fore);
+                anchor.add(elbow);
+                group.add(anchor); group.arms.push(anchor);
+
+                // 肩・手・肘をAのローカル座標（+y=頭側、+z=正面）で解く
+                const S = anchor.position.clone();
+                const T = new THREE.Vector3(
+                    side * (torsoW * 0.5 + 0.03),          // 手は頭のてっぺんより先、頭には触れない
+                    shoulderY + h * 0.30,                  // 肘を曲げた万歳の形（赤線）
+                    armThick * 0.5 - torsoDepth * 0.5      // 床（マットレス）に手が着く高さ
+                );
+                const pole = new THREE.Vector3(side * 1.0, -0.1, -0.05); // 肘は頭の横で外へ張る
+                const v = T.clone().sub(S);
+                let d = v.length();
+                const maxD = armLen * 0.999;
+                if (d > maxD) { v.setLength(maxD); d = maxD; }
+                const dir = v.clone().normalize();
+                const a = d * 0.5;
+                const hh = Math.sqrt(Math.max(0, half * half - a * a));
+                const p = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+                const E = S.clone().add(dir.clone().multiplyScalar(a)).add(p.multiplyScalar(hh));
+                const H = S.clone().add(v);
+                const aim = (node, dirVec) => {
+                    const dd = dirVec.clone().normalize();
+                    node.rotation.z = Math.asin(Math.max(-1, Math.min(1, dd.x)));
+                    node.rotation.x = Math.atan2(-dd.z, -dd.y);
+                };
+                aim(anchor, E.clone().sub(S));
+                aim(elbow, H.clone().sub(E).applyQuaternion(anchor.quaternion.clone().invert()));
+            } else {
+                // Bの腕も肘で軽く曲げられるよう上腕・前腕に2分割（全長・太さは不変）
+                const armThick = torsoW * 0.3;
+                const half = armLen * 0.5;
+                const rootEmbed = armThick * 0.3;
+                const upper = new THREE.Mesh(new THREE.BoxGeometry(armThick, half + rootEmbed, armThick), bodyMat);
+                upper.position.y = -half * 0.5 + rootEmbed * 0.5;
+                anchor.add(upper);
+                const elbow = new THREE.Group();
+                elbow.position.y = -half;
+                const fore = new THREE.Mesh(new THREE.BoxGeometry(armThick, half, armThick), bodyMat);
+                fore.position.y = -half * 0.5;
+                elbow.add(fore);
+                anchor.add(elbow);
+                anchor.elbow = elbow;
+                anchor.half = half;
+                group.add(anchor); group.arms.push(anchor);
             }
         });
 
@@ -458,23 +513,41 @@
         const armAnchorLocalY = personB.userData.legH + personB.userData.torsoH - (personB.userData.width * 0.15);
         const armLen = personB.userData.armLen;
 
-        const armTipLocalY = armAnchorLocalY + Math.cos(armAngleX) * (-armLen);
-        const armTipLocalZ = Math.sin(armAngleX) * (-armLen);
+        const armTipLocalY = armAnchorLocalY + Math.cos(armAngleX) * (-armLen * 0.96);
+        const armTipLocalZ = Math.sin(armAngleX) * (-armLen * 0.96);
         
         personB.position.y = -(Math.cos(bRotX) * armTipLocalY - Math.sin(bRotX) * armTipLocalZ);
         personB.position.y = Math.max(personB.position.y, personA.userData.depth + personB.userData.depth * 0.4);
 
         personB.arms.forEach((arm, i) => {
-            arm.rotation.x = armAngleX;
-            arm.rotation.z = (i === 0 ? -1 : 1) * 0.15;
+            const side = i === 0 ? -1 : 1;
+            const dir = new THREE.Vector3(0, -1, 0).applyEuler(new THREE.Euler(armAngleX, 0, side * 0.15));
+            const S = arm.position.clone();
+            const T = S.clone().addScaledVector(dir, armLen * 0.96); // 手の接地を保ちつつ肘を軽く曲げる
+            const pole = new THREE.Vector3(side * 0.8, 0, -0.6); // 肘は外＋後ろへ
+            const v = T.clone().sub(S);
+            const d = v.length();
+            const dirN = v.clone().normalize();
+            const a = d * 0.5;
+            const hh = Math.sqrt(Math.max(0, arm.half * arm.half - a * a));
+            const p = pole.clone().sub(dirN.clone().multiplyScalar(pole.dot(dirN))).normalize();
+            const E = S.clone().add(dirN.clone().multiplyScalar(a)).add(p.multiplyScalar(hh));
+            const aim = (node, dirVec) => {
+                const dd = dirVec.clone().normalize();
+                node.rotation.z = Math.asin(Math.max(-1, Math.min(1, dd.x)));
+                node.rotation.x = Math.atan2(-dd.z, -dd.y);
+            };
+            arm.rotation.set(0, 0, 0);
+            aim(arm, E.clone().sub(S));
+            aim(arm.elbow, T.clone().sub(E).applyQuaternion(arm.quaternion.clone().invert()));
         });
 
         const legH = personB.userData.legH;
 
         personB.legs.forEach((leg, i) => {
-            leg.hip.rotation.x = -0.8 - bRotX;
-            leg.knee.rotation.x = 1.6;
-            leg.hip.rotation.z = (i === 0 ? -1 : 1) * 0.3;
+            leg.hip.rotation.x = -0.68 - bRotX;
+            leg.knee.rotation.x = 1.38;
+            leg.hip.rotation.z = (i === 0 ? -1 : 1) * 0.26;
         });
 
         walkGroup.add(personA, personB);
