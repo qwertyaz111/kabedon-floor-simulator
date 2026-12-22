@@ -361,7 +361,7 @@
         group.add(headBox);
         group.headParts = headBox;
 
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(headH*0.3, headH*0.3, neckH, 16), bodyMat);
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(torsoDepth * 0.5, torsoDepth * 0.5, neckH, 16), bodyMat);
         neck.position.y = h - headH - (neckH * 0.5); group.add(neck);
 
         const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, torsoH, torsoDepth), bodyMat);
@@ -560,8 +560,8 @@
         if(currentView !== '3rd') {
             const myName = (currentView === 'A') ? nA_clean : nB_clean;
             document.getElementById('view-label').innerText = '↻ ' + (`${myName} の視点`); syncViewBtn();
-            if(currentView === 'A') { personA.headParts.visible = false; personA.nameTag.visible = false; }
-            if(currentView === 'B') { personB.headParts.visible = false; personB.nameTag.visible = false; }
+            if(currentView === 'A') { personA.nameTag.visible = false; }
+            if(currentView === 'B') { personB.nameTag.visible = false; }
         }
 
         document.getElementById('info').innerHTML = `
@@ -588,20 +588,29 @@
             camera.lookAt(centerPos);
         } else {
             const self = (currentView === 'A' ? personA : personB);
-            const other = (currentView === 'A' ? personB : personA);
-            
-            const upVec = new THREE.Vector3(0, 1, 0).applyQuaternion(self.quaternion);
-            camera.up.copy(upVec);
-
-            const eyePos = new THREE.Vector3(0, self.userData.eyeY, 0.1);
-            eyePos.applyQuaternion(self.quaternion);
-            camera.position.copy(self.position).add(eyePos);
-            
-            const targetEyePos = new THREE.Vector3(0, other.userData.eyeY, 0).applyQuaternion(other.quaternion).add(other.position);
-            camera.lookAt(targetEyePos);
-            
-            camera.rotateX(rotation.x);
-            camera.rotateY(rotation.y);
+            // 地平線が傾かないよう、視点の「上」は常に世界の上方向に揃える
+            camera.up.set(0, 1, 0);
+            // カメラは頭球の表面に置き、頭部は残す。
+            // ドラッグで見回すと、カメラ自体が球面の上を移動して外向きに見る（首を回す感じ）
+            const h = self.userData.height;
+            const headH = h * 0.13;
+            const headR = headH * 0.8;
+            const headCenterY = (h - headH * 0.5) - self.userData.eyeY;
+            const basePitch = Math.asin(Math.max(-1, Math.min(1, -headCenterY / headR))); // 初期位置＝両目の真ん中
+            // 上下は真上・真下の±90°まで（カメラが頭球の一番上・一番下に来る所で止まる）
+            const pitchLimit = Math.PI / 2 - 0.001;
+            rotation.x = Math.max(-pitchLimit - basePitch, Math.min(pitchLimit - basePitch, rotation.x));
+            const pitch = rotation.x + basePitch;
+            const dirLocal = new THREE.Vector3(
+                Math.sin(rotation.y) * Math.cos(pitch),
+                Math.sin(pitch),
+                Math.cos(rotation.y) * Math.cos(pitch)
+            );
+            const camLocal = new THREE.Vector3(0, headCenterY, 0).addScaledVector(dirLocal, headR);
+            self.headParts.updateWorldMatrix(true, false);
+            camera.position.copy(self.headParts.localToWorld(camLocal));
+            const dirWorld = dirLocal.clone().transformDirection(self.headParts.matrixWorld);
+            camera.lookAt(camera.position.clone().add(dirWorld));
         }
         renderer.render(scene, camera);
     }
@@ -684,10 +693,8 @@
         personB.headParts.visible = true; personB.nameTag.visible = true;
         
         if (currentView === 'A') {
-            personA.headParts.visible = false;
             personA.nameTag.visible = false;
         } else if (currentView === 'B') {
-            personB.headParts.visible = false;
             personB.nameTag.visible = false;
         }
         
