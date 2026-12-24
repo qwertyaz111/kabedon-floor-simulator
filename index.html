@@ -717,14 +717,14 @@
 (() => {
   const KEY = 'taikakusa-profile-v1';
   const SWAP_AB = false;
-  const keys = ['nameA','heightA','colorA','nameB','heightB','colorB'];
+  const keys = ['nameA','heightA','genderA','colorA','nameB','heightB','genderB','colorB'];
   const elFor = key => {
     const base = key.slice(0, -1);
     let side = key.slice(-1);
     if (SWAP_AB) side = side === 'A' ? 'B' : 'A';
     const ids = [base + side, base + 'Input' + side,
-      side === 'A' ? {name:'nL',height:'hL',color:'cL'}[base]
-                   : {name:'nS',height:'hS',color:'cS'}[base]];
+      side === 'A' ? {name:'nL',height:'hL',gender:'gL',color:'cL'}[base]
+                   : {name:'nS',height:'hS',gender:'gS',color:'cS'}[base]];
     for (const id of ids) {
       const el = document.getElementById(id);
       if (el) return el;
@@ -739,15 +739,21 @@
   for (const key of keys) {
     const el = elFor(key);
     if (!el) continue;
-    if (typeof profile[key] === 'string' && profile[key] !== '') {
+    const isGender = key === 'genderA' || key === 'genderB';
+    if (typeof profile[key] === 'string' && profile[key] !== '' &&
+        (!isGender || ((profile[key] === 'male' || profile[key] === 'female') && el.tagName === 'SELECT'))) {
       el.value = profile[key];
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (isGender) el.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    el.addEventListener('input', () => {
+    const save = () => {
+      if (isGender && (el.tagName !== 'SELECT' || (el.value !== 'male' && el.value !== 'female'))) return;
       const next = read();
       next[key] = el.value;
       try { localStorage.setItem(KEY, JSON.stringify(next)); } catch {}
-    });
+    };
+    el.addEventListener('input', save);
+    if (isGender) el.addEventListener('change', save);
   }
 })();
 </script>
