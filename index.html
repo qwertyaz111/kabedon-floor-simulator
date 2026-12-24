@@ -342,7 +342,7 @@
 
     function createMannequin(color, heightCm, gender, name, role) {
         const group = new THREE.Group();
-        const h = heightCm * 0.01;
+        const h = heightCm * 0.01 / 1.039; // modelH: 頭球の頭頂が入力身長に一致する基準
         const bodyMat = new THREE.MeshPhongMaterial({ color: color, transparent: true, opacity: 0.85 });
         const eyeMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
 
