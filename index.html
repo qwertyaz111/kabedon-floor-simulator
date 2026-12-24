@@ -588,28 +588,35 @@
             camera.lookAt(centerPos);
         } else {
             const self = (currentView === 'A' ? personA : personB);
-            // 地平線が傾かないよう、視点の「上」は常に世界の上方向に揃える
-            camera.up.set(0, 1, 0);
-            // カメラは頭球の表面に置き、頭部は残す。
-            // ドラッグで見回すと、カメラ自体が球面の上を移動して外向きに見る（首を回す感じ）
+            // 初期視線はポーズで目が向いている方向そのまま。画面の「上」は世界の上方向に揃えて
+            // 地平線を水平に保ち、ドラッグはこの基準フレームで回す（真上・真下寄りでも揺れない）
             const h = self.userData.height;
             const headH = h * 0.13;
             const headR = headH * 0.8;
             const headCenterY = (h - headH * 0.5) - self.userData.eyeY;
             const basePitch = Math.asin(Math.max(-1, Math.min(1, -headCenterY / headR))); // 初期位置＝両目の真ん中
-            // 上下は真上・真下の±90°まで（カメラが頭球の一番上・一番下に来る所で止まる）
-            const pitchLimit = Math.PI / 2 - 0.001;
-            rotation.x = Math.max(-pitchLimit - basePitch, Math.min(pitchLimit - basePitch, rotation.x));
-            const pitch = rotation.x + basePitch;
-            const dirLocal = new THREE.Vector3(
-                Math.sin(rotation.y) * Math.cos(pitch),
-                Math.sin(pitch),
-                Math.cos(rotation.y) * Math.cos(pitch)
-            );
-            const camLocal = new THREE.Vector3(0, headCenterY, 0).addScaledVector(dirLocal, headR);
             self.headParts.updateWorldMatrix(true, false);
+            const baseDir = new THREE.Vector3(0, Math.sin(basePitch), Math.cos(basePitch)).transformDirection(self.headParts.matrixWorld);
+            const baseUp = new THREE.Vector3(0, 1, 0);
+            baseUp.addScaledVector(baseDir, -baseUp.dot(baseDir));
+            if (baseUp.lengthSq() < 0.01) {
+                baseUp.copy(new THREE.Vector3(0, 1, 0).transformDirection(self.headParts.matrixWorld));
+                baseUp.addScaledVector(baseDir, -baseUp.dot(baseDir));
+            }
+            baseUp.normalize();
+            const baseSide = new THREE.Vector3().crossVectors(baseUp, baseDir).normalize();
+            const pitchLimit = Math.PI / 2 - 0.001;
+            rotation.x = Math.max(-pitchLimit, Math.min(pitchLimit, rotation.x));
+            const dirWorld = baseDir.clone().multiplyScalar(Math.cos(rotation.y) * Math.cos(rotation.x))
+                .addScaledVector(baseSide, Math.sin(rotation.y) * Math.cos(rotation.x))
+                .addScaledVector(baseUp, Math.sin(rotation.x)).normalize();
+            camera.up.copy(baseUp).multiplyScalar(Math.cos(rotation.x))
+                .addScaledVector(baseDir, -Math.cos(rotation.y) * Math.sin(rotation.x))
+                .addScaledVector(baseSide, -Math.sin(rotation.y) * Math.sin(rotation.x)).normalize();
+            const headQuatInv = self.headParts.getWorldQuaternion(new THREE.Quaternion()).invert();
+            const dirLocal = dirWorld.clone().applyQuaternion(headQuatInv);
+            const camLocal = new THREE.Vector3(0, headCenterY, 0).addScaledVector(dirLocal, headR);
             camera.position.copy(self.headParts.localToWorld(camLocal));
-            const dirWorld = dirLocal.clone().transformDirection(self.headParts.matrixWorld);
             camera.lookAt(camera.position.clone().add(dirWorld));
         }
         renderer.render(scene, camera);
