@@ -790,5 +790,78 @@
   }, { passive: false });
 })();
 </script>
+<script>
+// 設定保存（この作品の設定だけを保存・復元する。名前・身長・性別・色は共通プロフィール側）
+(function () {
+  var KEY = 'taikakusa-settings-kabedon-floor-simulator-v1';
+  var EXCLUDE = /^(name|gender|height|color)[A-D]$|^nameInput[AB]$|^[nghc][LS]$|^(file|seek|text|tabTts|tabMic|tabFile)$/;
+  var restoring = false;
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function store(data) { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
+  function eligible(el) {
+    return el && el.id && (el.tagName === 'INPUT' || el.tagName === 'SELECT') &&
+      el.type !== 'file' && !EXCLUDE.test(el.id);
+  }
+  function saveControl(el) {
+    if (restoring || !eligible(el)) return;
+    var data = load(); data.controls = data.controls || {};
+    data.controls[el.id] = (el.type === 'checkbox' || el.type === 'radio')
+      ? { checked: !!el.checked } : { value: el.value };
+    store(data);
+  }
+  document.addEventListener('input', function (e) { saveControl(e.target); });
+  document.addEventListener('change', function (e) { saveControl(e.target); });
+  // ボタン式の設定（set〜系・手前に表示・定規/左右入れ替えトグル）
+  function buttonGroup(btn) {
+    if (!btn || btn.tagName !== 'BUTTON' || !btn.id) return null;
+    var oc = btn.getAttribute('onclick') || '';
+    var m = oc.match(/^(set[A-Z]\w*|bringToFront|toggleRuler|toggleSwap)\(/);
+    return m ? m[1] : null;
+  }
+  document.addEventListener('click', function (e) {
+    if (restoring) return;
+    var btn = e.target.closest ? e.target.closest('button') : null;
+    var group = buttonGroup(btn);
+    if (!group) return;
+    var data = load(); data.buttons = data.buttons || {};
+    var prev = data.buttons[group] || {};
+    data.buttons[group] = { id: btn.id, count: (prev.count || 0) + 1 };
+    store(data);
+  });
+  window.addEventListener('load', function () {
+    var data = load();
+    restoring = true;
+    try {
+      var controls = data.controls || {};
+      Object.keys(controls).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!eligible(el)) return;
+        var v = controls[id];
+        if (el.type === 'checkbox' || el.type === 'radio') {
+          if (!!el.checked === !!v.checked) return;
+          el.checked = !!v.checked;
+        } else {
+          if (el.value === v.value) return;
+          el.value = v.value;
+          if (el.value !== v.value) return; // 選択肢に無い値は復元しない
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      var buttons = data.buttons || {};
+      Object.keys(buttons).forEach(function (group) {
+        var saved = buttons[group];
+        var btn = document.getElementById(saved.id);
+        if (!btn || buttonGroup(btn) !== group) return;
+        if (group.indexOf('toggle') === 0) {
+          if ((saved.count || 0) % 2 === 1) btn.click();
+        } else {
+          btn.click();
+        }
+      });
+    } finally { restoring = false; }
+  });
+})();
+</script>
 </body>
 </html>
