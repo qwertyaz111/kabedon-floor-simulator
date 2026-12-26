@@ -2,10 +2,11 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>💥床ドンシミュレーター</title>
     <meta name="description" content="2人の身長を入力して、身長差・体格差のある床ドンを比較できます。">
     <style>
+        html, body, button, input, select, a { touch-action: manipulation; }
         :root { --panel-width: 300px; }
         body { margin: 0; font-family: 'Helvetica Neue', Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif; background: #ffffff; overflow: hidden; }
         
@@ -121,7 +122,7 @@
         .input-row { display: flex; gap: 8px; align-items: flex-end; width: 100%; }
         .input-item { display: flex; flex-direction: column; flex: 1; min-width: 0; }
         .hint { font-size: 10px; color: #999; margin-bottom: 2px; font-weight: bold; }
-        input, select { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; background: white; color: #333; width: 100%; box-sizing: border-box; }
+        input, select { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; background: white; color: #333; width: 100%; box-sizing: border-box; }
         
         input[type="number"]::-webkit-outer-spin-button,
         input[type="number"]::-webkit-inner-spin-button {
@@ -772,5 +773,22 @@
 })();
 </script>
 <script src="/simulator/lang-button.js"></script>
+<script>
+// ダブルタップ拡大だけ止める（ピンチ拡大はそのまま）
+(function () {
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', function (e) {
+    const now = Date.now();
+    const t = e.target;
+    const isField = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
+    if (!isField && now - lastTouchEnd <= 350) {
+      e.preventDefault();
+      const btn = t && t.closest ? t.closest('button') : null;
+      if (btn) btn.click();
+    }
+    lastTouchEnd = now;
+  }, { passive: false });
+})();
+</script>
 </body>
 </html>
