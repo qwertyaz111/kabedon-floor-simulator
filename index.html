@@ -337,6 +337,13 @@
             elA.value = elB.value;
             elB.value = tmp;
         });
+    // 入れ替えた状態を保存する (プロフィール保存はinputイベントで走るため)
+    ['name', 'gender', 'height', 'color'].forEach(field => {
+        ['A', 'B'].forEach(side => {
+            const el = document.getElementById(field + side);
+            if (el) el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
         updateScene();
     }
 
